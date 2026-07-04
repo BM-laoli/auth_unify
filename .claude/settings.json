@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(PYTHONIOENCODING=utf-8 python \".claude/skills/scripts/decision_tree_extractor.py\" *)",
+      "Bash(PYTHONIOENCODING=utf-8 python \".claude/skills/scripts/question_generator.py\" *)",
+      "Bash(PYTHONIOENCODING=utf-8 python \".claude/skills/scripts/grill_session_tracker.py\" *)",
+      "Bash(PYTHONIOENCODING=utf-8 python .claude/skills/scripts/decision_tree_extractor.py *)",
+      "Bash(PYTHONIOENCODING=utf-8 python .claude/skills/scripts/question_generator.py *)",
+      "Bash(PYTHONIOENCODING=utf-8 python .claude/skills/scripts/grill_session_tracker.py *)",
+      "Bash(* | PYTHONIOENCODING=utf-8 python .claude/skills/scripts/*)",
+      "Bash(npx skills *)",
+      "WebFetch(domain:skills.sh)",
+      "Bash(PYTHONIOENCODING=utf-8 python \".claude/skills/scripts/grill_session_tracker.py\" --action start --questions /tmp/grill_test_questions.json --session-dir /tmp/grill-sessions)"
+    ],
+    "additionalDirectories": [
+      "j:\\Origin\\auth-unify\\.claude\\skills"
+    ]
+  }
+}

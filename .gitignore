@@ -1,0 +1,38 @@
+# ── Dependencies ──────────────────────────────────────
+client/node_modules/
+server/__pycache__/
+server/.pytest_cache/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+# ── Environment & secrets ────────────────────────────
+.env
+server/.env
+
+# ── Database ─────────────────────────────────────────
+*.db
+
+# ── Build output ─────────────────────────────────────
+client/dist/
+build/*.tar
+
+# ── IDE & editor ─────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ── Logs ─────────────────────────────────────────────
+*.log
+
+# ── Test coverage ────────────────────────────────────
+htmlcov/
+.coverage
+
+# ── Docker data ──────────────────────────────────────
+data/
+
+# ── OS ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db

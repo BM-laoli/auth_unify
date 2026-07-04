@@ -1,0 +1,13 @@
+services:
+  auth-unify:
+    image: auth-unify:latest
+    ports:
+      - "9000:8000"
+    environment:
+      - SECRET_KEY=change-me-to-a-random-48-char-string
+      - ADMIN_DEFAULT_PASSWORD=change-me-after-first-login
+      # 跨域部署：改为前端实际域名（逗号分隔多个）
+      - CORS_ORIGINS=https://your-frontend-domain.com
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

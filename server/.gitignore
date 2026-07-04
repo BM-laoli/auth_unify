@@ -1,0 +1,27 @@
+# 环境变量 — 包含密钥，不提交
+.env
+
+# 数据库文件
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 测试
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Docker data
+data/

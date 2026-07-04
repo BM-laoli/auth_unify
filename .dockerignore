@@ -1,0 +1,32 @@
+# Dependencies
+client/node_modules/
+server/__pycache__/
+server/.pytest_cache/
+
+# Tests
+server/tests/
+
+# Env & DB (injected at runtime)
+server/.env
+server/*.db
+
+# Git
+.git/
+.gitignore
+
+# Docs
+docs/
+*.md
+!README.md
+
+# Logs
+*.log
+
+# IDE
+.idea/
+.vscode/
+
+# Docker
+data/
+.dockerignore
+docker-compose.yml

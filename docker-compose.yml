@@ -1,0 +1,12 @@
+services:
+  auth-unify:
+    build: .
+    ports:
+      - "9000:8000"
+    environment:
+      - SECRET_KEY=change-me-to-a-random-48-char-string
+      - ADMIN_DEFAULT_PASSWORD=change-me-after-first-login
+      - CORS_ORIGINS=https://your-domain.com
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
