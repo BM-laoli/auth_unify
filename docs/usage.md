@@ -19,27 +19,25 @@
 
 ### 1.1 环境要求
 
-| 组件 | 版本要求 |
-|------|----------|
-| Python | 3.10+ |
-| Node.js | 16+ |
-| 包管理器 | pip + npm |
+| 组件 | 版本要求 | 用途 |
+|------|----------|------|
+| Python | 3.10+ | 后端开发 |
+| Node.js | 16+ | 前端开发 |
+| Docker | 20+ | 生产部署 |
 
 ### 1.2 启动后端
 
 ```bash
 cd server
 
-# 1. 安装依赖
+# 1. 复制并编辑环境变量
+cp .env.example .env
+# 编辑 .env，至少设置 SECRET_KEY 和 ADMIN_DEFAULT_PASSWORD
+
+# 2. 安装依赖
 pip install -r requirements.txt
 
-# 2. 设置管理员默认密码（可选，不设则 fallback 123456）
-# Windows:
-set ADMIN_DEFAULT_PASSWORD=your_secure_password
-# Linux/Mac:
-export ADMIN_DEFAULT_PASSWORD=your_secure_password
-
-# 3. 初始化数据库 + 种子数据
+# 3. 初始化数据库 + 种子管理员
 python seed.py
 
 # 4. 启动服务
@@ -60,10 +58,11 @@ cd client
 # 1. 安装依赖
 npm install
 
-# 2. 配置环境变量（可选）
-# 创建 .env 文件：
-#   VITE_ALLOWED_ORIGINS=https://your-host-domain.com
-#   VITE_API_BASE_URL=http://localhost:8000
+# 2. 配置环境变量（可选，同源部署无需配置）
+# cp .env.example .env
+# 编辑 .env 设置：
+#   VITE_API_BASE=https://auth.example.com        # 跨域部署时设为后端地址
+#   VITE_ALLOWED_ORIGINS=https://demo.example.com   # iframe postMessage 白名单
 
 # 3. 启动开发服务器
 npm run dev
@@ -75,29 +74,104 @@ npm run dev
 - iframe 集成演示：http://localhost:5173/demo-host
 - 管理后台：http://localhost:5173/dashboard
 
-### 1.4 生产部署
+### 1.4 生产部署（Docker）
 
-**后端**：
+使用项目根目录的 `scripts/build.py` 一键构建 Docker 镜像。
+
+**构建**：
+
 ```bash
-# 生产环境务必设置强密码
-export ADMIN_DEFAULT_PASSWORD="$(openssl rand -base64 24)"
-export SECRET_KEY="$(openssl rand -base64 48)"
-export CORS_ORIGINS="https://your-domain.com"
+# 完整构建（前端 + Docker 镜像 + tar 分发包）
+python scripts/build.py
 
-# 使用 gunicorn 运行（Linux）
-gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+# 仅构建前/后端
+python scripts/build.py --frontend    # 仅构建前端 dist/
+python scripts/build.py --docker      # 仅构建 Docker 镜像并导出 tar
+
+# 指定版本标签
+python scripts/build.py --tag v1.2.0
 ```
 
-**前端**：
-```bash
-# 构建
-npm run build
+产物在 `build/` 目录：
 
-# dist/ 目录即为静态文件，部署到 Nginx / CDN
-# Nginx 配置示例：
-# location /api/ { proxy_pass http://backend:8000; }
-# location / { root /path/to/dist; try_files $uri /index.html; }
 ```
+build/
+├── auth-unify-docker.tar   # Docker 镜像分发包 (~66 MB)
+├── docker-compose.yml      # 部署编排文件
+└── .env.example            # 环境变量模板
+```
+
+**部署到服务器**：
+
+```bash
+# 1. 将 build/ 目录复制到服务器
+scp -r build/ user@your-server:/opt/auth-unify/
+
+# 2. 导入镜像
+ssh user@your-server "
+  cd /opt/auth-unify &&
+  docker load -i auth-unify-docker.tar
+"
+
+# 3. 配置环境变量
+# 编辑服务器上 build/docker-compose.yml 中的 environment 字段：
+#   SECRET_KEY        — JWT 签名密钥，务必改为随机长字符串
+#   ADMIN_DEFAULT_PASSWORD — 初始管理员密码，首次登录后立即修改
+#   CORS_ORIGINS      — 跨域白名单（同源部署可删除此行）
+
+# 4. 启动服务
+ssh user@your-server "
+  cd /opt/auth-unify &&
+  docker compose up -d
+"
+```
+
+**验证**：
+
+```bash
+# 健康检查
+curl http://your-server:9000/api/auth/health
+
+# 管理员登录
+curl -X POST http://your-server:9000/api/admin/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"joney","password":"你的密码"}'
+```
+
+**更新部署**：
+
+```bash
+# 本地构建新版本
+python scripts/build.py --tag v1.3.0
+
+# 上传并重启
+scp build/auth-unify-docker.tar user@server:/opt/auth-unify/
+ssh user@server "
+  cd /opt/auth-unify &&
+  docker load -i auth-unify-docker.tar &&
+  docker compose down &&
+  docker compose up -d
+"
+```
+
+数据库通过 volume `./data:/app/data` 持久化，更新不会丢失数据。
+
+**跨域部署**（前端和 API 在不同域名）：
+
+如果 SPA 部署在 `https://demo.example.com` 而 API 在 `https://auth.example.com`：
+
+1. 后端 `CORS_ORIGINS` 放行前端域名：
+   ```yaml
+   environment:
+     - CORS_ORIGINS=https://demo.example.com
+   ```
+
+2. 前端构建时指定 API 地址：
+   ```bash
+   # client/.env.production
+   VITE_API_BASE=https://auth.example.com
+   ```
+   然后重新 `python scripts/build.py`。
 
 ---
 
@@ -360,22 +434,34 @@ curl http://localhost:8000/api/permissions?user_id=1 \
 
 ## 5. 配置参考
 
-### 5.1 后端环境变量 (`server/.env`)
+### 5.1 后端环境变量 (`server/.env` 或 docker-compose.yml)
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
-| `SECRET_KEY` | JWT 签名密钥 | `dev-secret-key-change-in-production` |
-| `ADMIN_DEFAULT_PASSWORD` | 种子管理员初始密码 | `123456`（打印 WARNING） |
-| `DATABASE_URL` | 数据库连接串 | `sqlite:///./auth.db` |
-| `CORS_ORIGINS` | 允许的跨域来源，逗号分隔 | `http://localhost:5173` |
+| `SECRET_KEY` | JWT 签名密钥（**生产必改**） | `dev-secret-key-change-in-production` |
+| `ADMIN_DEFAULT_PASSWORD` | 种子管理员初始密码 | `__UNSET__`（fallback `123456`） |
+| `DB_URL` | 数据库连接串 | `sqlite:///./auth_unify.db` |
+| `CORS_ORIGINS` | 跨域白名单，逗号分隔多个域名 | `http://localhost:5173` |
+| `TOKEN_EXPIRE_HOURS` | JWT 有效期（小时） | `8` |
 | `RATE_LIMIT` | 全局限速 | `5/minute` |
 
-### 5.2 前端环境变量 (`client/.env`)
+### 5.2 前端构建变量 (`client/.env`)
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
-| `VITE_ALLOWED_ORIGINS` | iframe postMessage 允许的宿主 origin，逗号分隔 | —（fallback `*`，控制台 WARNING） |
-| `VITE_API_BASE_URL` | 后端 API 地址 | `http://localhost:8000` |
+| `VITE_API_BASE` | 后端 API 地址，跨域部署时设置（如 `https://auth.example.com`） | 空（同源相对路径） |
+| `VITE_AUTH_ORIGIN` | iframe 宿主 SDK 校验的 auth 服务 origin | `window.location.origin` |
+| `VITE_ALLOWED_ORIGINS` | iframe postMessage 允许的宿主 origin，逗号分隔 | 空（控制台 WARNING） |
+
+### 5.3 构建脚本 (`scripts/build.py`)
+
+| 参数 | 说明 |
+|------|------|
+| `--tag TAG` | 镜像标签，默认 `latest` |
+| `--frontend` | 仅构建前端 `dist/` |
+| `--docker` | 仅构建 Docker 镜像并导出 tar |
+| `--clean` | 清理构建产物 |
+| `--help` | 查看帮助 |
 
 ### 5.3 JWT Token 参数
 
@@ -389,12 +475,21 @@ curl http://localhost:8000/api/permissions?user_id=1 \
 
 ## 6. 常见问题
 
-### Q: 忘记管理员密码怎么办？
+### Q: 首次部署后无法登录？
 
-重新运行 `python seed.py` 会提示管理员已存在并跳过。要重置密码，手动更新数据库：
+检查 docker-compose.yml 中 `ADMIN_DEFAULT_PASSWORD` 是否已设置。默认管理员用户名为 `joney`，密码即为此环境变量的值。确认后尝试：
 
 ```bash
-python -c "
+docker compose logs auth-unify | grep seed
+# 应看到：[seed] Default admin 'joney' created.
+```
+
+### Q: 忘记管理员密码怎么办？
+
+Docker 部署时，进入容器重置：
+
+```bash
+docker compose exec auth-unify python -c "
 import bcrypt
 from app.database import SessionLocal
 from app.models.admin import Admin
@@ -419,10 +514,13 @@ SQLAlchemy 抽象层保证无需修改代码。不要忘记 `pip install psycopg
 
 ### Q: iframe 中登录后 token 没收到？
 
-检查：
-1. iframe URL 是否带了 `?origin=` 参数，且值与宿主页面 origin 完全一致（含协议+端口）
-2. 宿主监听 `message` 事件时是否正确校验了 `event.origin`
-3. 浏览器控制台是否有 CORS 或 CSP 相关报错
+这是最常见的跨域 postMessage 问题。打开浏览器控制台查看：
+
+1. **控制台报 `target origin does not match`**：iframe URL 中 `?origin=` 参数写死成了 `localhost`，部署后宿主域名变了。修复：动态拼接 `encodeURIComponent(window.location.origin)`。
+
+2. **控制台报 `Ignored message from untrusted origin`**：宿主监听事件时 `iframeOrigin` 校验写成了自己的 origin 而非 iframe 所在域。修复：`iframeOrigin` 应设为 auth-unify 服务所在域名（如 `https://auth.example.com`）。
+
+3. **控制台无任何消息**：检查 iframe URL 的协议（http/https）是否一致，CORS 是否正确配置。
 
 ### Q: 用户被禁用后，已签发的 token 还能用吗？
 
@@ -431,9 +529,24 @@ SQLAlchemy 抽象层保证无需修改代码。不要忘记 `pip install psycopg
 ### Q: 如何扩容？
 
 当前设计为单实例 + SQLite。如需扩容：
-1. 切换为 PostgreSQL（改连接串即可）
-2. 后端为无状态设计（JWT），可以水平扩展多实例
+1. 切换为 PostgreSQL（改 `DB_URL` 连接串，Docker 中通过环境变量覆盖）
+2. 后端为无状态设计（JWT），可以水平扩展多实例（`docker compose up -d --scale auth-unify=3`）
 3. Rate limiting 需切换为 Redis 后端（当前 slowapi 使用内存存储）
+
+### Q: 如何备份数据？
+
+```bash
+# SQLite 数据库文件通过 volume 挂载在 ./data/
+# 直接备份该目录即可
+tar -czf backup-$(date +%Y%m%d).tar.gz data/
+```
+
+### Q: Docker 容器中如何查看日志？
+
+```bash
+docker compose logs -f auth-unify     # 实时跟踪
+docker compose logs --tail=100 auth-unify  # 最近 100 行
+```
 
 ### Q: 支持 SSO/OAuth 吗？
 

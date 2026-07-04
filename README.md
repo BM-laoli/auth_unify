@@ -23,7 +23,7 @@
 
 ---
 
-## 快速开始
+## 快速开始（开发环境）
 
 ### 1. 启动后端
 
@@ -51,6 +51,108 @@ npm run dev
 | http://localhost:8000/docs | Swagger API 文档 |
 
 **默认管理员**：`joney` / `123456`（首次登录强制改密）
+
+---
+
+## Docker 部署（生产环境）
+
+### 1. 构建分发包
+
+```bash
+# 一键构建：前端 → Docker 镜像 → tar 包
+python scripts/build.py
+
+# 指定版本号
+python scripts/build.py --tag v1.2.0
+```
+
+产物在 `build/` 目录：
+
+```
+build/
+├── auth-unify-docker.tar   # Docker 镜像 (~66 MB)
+├── docker-compose.yml      # 部署编排文件
+└── .env.example            # 环境变量模板
+```
+
+### 2. 传到服务器并部署
+
+```bash
+# 1. 将 build/ 目录复制到服务器
+scp -r build/ user@your-server:/opt/auth-unify/
+
+# 2. 在服务器上导入镜像
+cd /opt/auth-unify
+docker load -i auth-unify-docker.tar
+
+# 3. 配置环境变量
+cp .env.example .env
+# 编辑 .env，填入实际值（见下方配置说明）
+
+# 4. 启动
+docker compose up -d
+```
+
+### 3. 配置环境变量
+
+部署前务必修改 `build/docker-compose.yml` 中的环境变量：
+
+| 变量 | 说明 | 示例 |
+|------|------|------|
+| `SECRET_KEY` | JWT 签名密钥，**必须改为随机长字符串** | `openssl rand -base64 48` |
+| `ADMIN_DEFAULT_PASSWORD` | 初始管理员密码，**首次登录后立即修改** | `your-secure-password` |
+| `CORS_ORIGINS` | 跨域白名单，逗号分隔多个。同源部署可删掉此行 | `https://demo.example.com,https://admin.example.com` |
+
+### 4. 验证部署
+
+```bash
+# 健康检查
+curl http://your-server:9000/api/auth/health
+
+# 管理员登录（首次登录 must_change_password=true）
+curl -X POST http://your-server:9000/api/admin/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"joney","password":"你的密码"}'
+```
+
+### 5. 跨域部署场景
+
+如果前端 SPA 和 API 不在同一域名（例如 demo 站嵌入 iframe 登录），需要两处配置：
+
+**后端 docker-compose.yml** — 放行前端域名：
+```yaml
+environment:
+  - CORS_ORIGINS=https://demo.example.com
+```
+
+**前端构建时设置 API 地址**（暂不支持运行时配置，需在构建镜像前设环境变量）：
+```bash
+# client/.env.production
+VITE_API_BASE=https://auth.example.com
+```
+
+然后重新构建：
+```bash
+python scripts/build.py --tag latest
+```
+
+### 6. 更新部署
+
+```bash
+# 本地构建新版本
+python scripts/build.py --tag v1.3.0
+
+# 上传并导入
+scp build/auth-unify-docker.tar user@server:/opt/auth-unify/
+ssh user@server "
+  cd /opt/auth-unify &&
+  docker load -i auth-unify-docker.tar &&
+  docker compose down &&
+  docker compose up -d
+"
+```
+
+数据（SQLite 数据库）通过 volume `./data:/app/data` 持久化，更新不会丢失。
 
 ---
 
